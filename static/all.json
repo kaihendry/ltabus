@@ -5734,28 +5734,28 @@
   },
   {
     "BusStopCode": "25561",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Aft Tuas Cres",
     "Latitude": 1.31836,
     "Longitude": 103.637711
   },
   {
     "BusStopCode": "25569",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Bef Tuas Cres",
     "Latitude": 1.318191,
     "Longitude": 103.637247
   },
   {
     "BusStopCode": "25571",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Opp West Star",
     "Latitude": 1.315444,
     "Longitude": 103.635242
   },
   {
     "BusStopCode": "25579",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "West Star",
     "Latitude": 1.315542,
     "Longitude": 103.634947
@@ -5874,28 +5874,28 @@
   },
   {
     "BusStopCode": "25701",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "GlaxoSmithKline",
     "Latitude": 1.295593,
     "Longitude": 103.627651
   },
   {
     "BusStopCode": "25709",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Edgen Murray",
     "Latitude": 1.295671,
     "Longitude": 103.627284
   },
   {
     "BusStopCode": "25711",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Opp The Index",
     "Latitude": 1.288627,
     "Longitude": 103.625073
   },
   {
     "BusStopCode": "25719",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "The Index",
     "Latitude": 1.289014,
     "Longitude": 103.624893
@@ -5923,7 +5923,7 @@
   },
   {
     "BusStopCode": "25751",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Bef Tuas Sth Ave 14",
     "Latitude": 1.278059,
     "Longitude": 103.621663
@@ -6266,21 +6266,21 @@
   },
   {
     "BusStopCode": "26311",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Aft Tuas Sth Ave 6",
     "Latitude": 1.302461,
     "Longitude": 103.6298305
   },
   {
     "BusStopCode": "26321",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Bef Tuas Sth St 2",
     "Latitude": 1.3052555,
     "Longitude": 103.6308775
   },
   {
     "BusStopCode": "26331",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Aft Tuas Sth St 2",
     "Latitude": 1.30869957612651,
     "Longitude": 103.63213426017337
@@ -6364,7 +6364,7 @@
   },
   {
     "BusStopCode": "26461",
-    "RoadName": "Tuas Sth Ave 5",
+    "RoadName": "Tuas South Ave 5",
     "Description": "Aft Tuas Sth Ave 8",
     "Latitude": 1.29946472196917,
     "Longitude": 103.62876777798095
@@ -33902,7 +33902,7 @@
   },
   {
     "BusStopCode": "21009",
-    "RoadName": "Tuas Sth Ave 6",
+    "RoadName": "Tuas South Ave 5",
     "Description": "PSA Tuas Port Trspt Hub",
     "Latitude": 1.262769667,
     "Longitude": 103.618436
