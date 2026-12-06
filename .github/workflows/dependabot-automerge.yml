@@ -1,0 +1,84 @@
+name: Auto-merge Go dependency updates
+
+on:
+  workflow_run:
+    workflows: [Build and Deploy SAM Application]
+    types: [completed]
+    branches: ['dependabot/go_modules/**']
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0].base.ref == 'main'
+    runs-on: namespace-profile-hendry
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: read
+    outputs:
+      merged: ${{ steps.merge.outputs.result }}
+    steps:
+      - name: Check the tested commit and merge an eligible update
+        id: merge
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const repo = context.repo;
+            const pull_number = run.pull_requests[0].number;
+            const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number });
+            if (pr.state !== 'open' || pr.draft || pr.user.login !== 'dependabot[bot]' ||
+                pr.base.ref !== 'main' || pr.head.repo?.id !== pr.base.repo.id ||
+                pr.head.sha !== run.head_sha || pr.commits !== 1) return false;
+
+            const { data: { jobs } } = await github.rest.actions.listJobsForWorkflowRun({
+              ...repo, run_id: run.id, filter: 'latest'
+            });
+            if (!['Lint', 'Test'].every(name => jobs.some(job =>
+              job.name === name && job.conclusion === 'success'))) return false;
+
+            const { data: commit } = await github.rest.repos.getCommit({ ...repo, ref: run.head_sha });
+            if (commit.author?.login !== 'dependabot[bot]' || !commit.commit.verification.verified ||
+                commit.parents.length !== 1 || commit.files.length !== pr.changed_files ||
+                !commit.files.every(f => ['go.mod', 'go.sum'].includes(f.filename) && f.status === 'modified')) return false;
+
+            // Accept one module version change. A Go toolchain update or a second module needs review.
+            const mod = commit.files.find(f => f.filename === 'go.mod');
+            if (mod?.additions !== 1 || mod.deletions !== 1 || !mod.patch) return false;
+            const requirement = /^[+-]\s*(?:require\s+)?(?<module>\S+)\s+v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:\s+\/\/ indirect)?$/;
+            const lines = mod.patch.split('\n');
+            const version = sign => lines.find(line => line.startsWith(sign))?.match(requirement)?.groups;
+            const before = version('-');
+            const after = version('+');
+            if (!before || !after || before.module !== after.module || before.major !== after.major) return false;
+            const minorBump = Number(after.minor) > Number(before.minor);
+            const patchBump = after.minor === before.minor && Number(after.patch) > Number(before.patch);
+            if (!minorBump && !patchBump) return false;
+
+            const { data } = await github.rest.pulls.merge({
+              ...repo, pull_number, sha: run.head_sha, merge_method: 'squash'
+            });
+            if (!data.merged) throw new Error(data.message);
+            core.info(`Merged #${pull_number} at ${data.sha}`);
+            return true;
+
+  # A merge made with GITHUB_TOKEN doesn't trigger the usual push workflows.
+  run-main-workflows:
+    needs: merge
+    if: needs.merge.outputs.merged == 'true'
+    runs-on: namespace-profile-hendry
+    permissions:
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [sam-pipeline.yml, sloc.yml]
+    steps:
+      - name: Run ${{ matrix.workflow }} on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ matrix.workflow }}
+        run: gh workflow run "$WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref main
