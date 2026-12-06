@@ -23,7 +23,7 @@ permissions:
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-hendry
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -46,7 +46,7 @@ jobs:
 
   test:
     name: Test
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-hendry
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -78,7 +78,7 @@ jobs:
     name: Deploy
     needs: [lint, test]
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-hendry
     steps:
       - name: Checkout
         uses: actions/checkout@v7

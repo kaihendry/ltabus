@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   update-stops:
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-hendry
     steps:
       - name: Checkout
         uses: actions/checkout@v7
