@@ -32,7 +32,12 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: 'go.mod'
-          cache: true
+          cache: false
+
+      - name: Cache Go
+        uses: namespacelabs/nscloud-cache-action@v1
+        with:
+          cache: go
 
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
@@ -55,7 +60,12 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: 'go.mod'
-          cache: true
+          cache: false
+
+      - name: Cache Go
+        uses: namespacelabs/nscloud-cache-action@v1
+        with:
+          cache: go
 
       - name: Run tests
         run: go test -v ./...
@@ -87,7 +97,12 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: 'go.mod'
-          cache: true
+          cache: false
+
+      - name: Cache Go
+        uses: namespacelabs/nscloud-cache-action@v1
+        with:
+          cache: go
 
       - name: Set up SAM CLI
         uses: aws-actions/setup-sam@v3
