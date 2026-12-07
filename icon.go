@@ -3,14 +3,26 @@ package main
 import (
 	"bytes"
 	"crypto/md5"
+	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"net/http"
+	"sync"
 
-	"github.com/fogleman/gg"
-	"github.com/golang/freetype/truetype"
+	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
 )
+
+var iconFont = sync.OnceValue(func() *opentype.Font {
+	f, err := opentype.Parse(goregular.TTF)
+	if err != nil {
+		panic(err)
+	}
+	return f
+})
 
 func isFiveDigits(s string) bool {
 	if len(s) != 5 {
@@ -41,38 +53,43 @@ func handleIcon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bgColor := stopColor(stop)
+	const size = 200
+	img := image.NewRGBA(image.Rect(0, 0, size, size))
+	draw.Draw(img, img.Bounds(), image.NewUniform(stopColor(stop)), image.Point{}, draw.Src)
 
-	const S = 200
-	maxWidth := float64(S) - 20
-	dc := gg.NewContext(S, S)
-	dc.SetColor(bgColor)
-	dc.Clear()
-
-	font, err := truetype.Parse(goregular.TTF)
+	face, err := opentype.NewFace(iconFont(), &opentype.FaceOptions{
+		Size:    48,
+		DPI:     72,
+		Hinting: font.HintingFull,
+	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	defer func() { _ = face.Close() }()
 
-	face := truetype.NewFace(font, &truetype.Options{Size: 48})
-	dc.SetFontFace(face)
+	d := &font.Drawer{Dst: img, Face: face}
+	bounds, _ := d.BoundString(stop)
+	x := fixed.I(size)/2 - (bounds.Min.X+bounds.Max.X)/2
+	y := fixed.I(size)/2 - (bounds.Min.Y+bounds.Max.Y)/2
 
 	// A dark outline preserves the white digits on pale stop colours.
 	const outline = 2
-	dc.SetRGB(0.12, 0.12, 0.12)
+	d.Src = image.NewUniform(color.RGBA{R: 31, G: 31, B: 31, A: 255})
 	for dy := -outline; dy <= outline; dy++ {
 		for dx := -outline; dx <= outline; dx++ {
 			if dx*dx+dy*dy <= outline*outline {
-				dc.DrawStringWrapped(stop, S/2+float64(dx), S/2+float64(dy), 0.5, 0.5, maxWidth, 1.5, gg.AlignCenter)
+				d.Dot = fixed.Point26_6{X: x + fixed.I(dx), Y: y + fixed.I(dy)}
+				d.DrawString(stop)
 			}
 		}
 	}
-	dc.SetRGB(1, 1, 1)
-	dc.DrawStringWrapped(stop, S/2, S/2, 0.5, 0.5, maxWidth, 1.5, gg.AlignCenter)
+	d.Src = image.White
+	d.Dot = fixed.Point26_6{X: x, Y: y}
+	d.DrawString(stop)
 
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, dc.Image()); err != nil {
+	if err := png.Encode(&buf, img); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

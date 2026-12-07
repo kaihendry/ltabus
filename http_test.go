@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image/color"
 	"image/png"
 	"log/slog"
 	"net/http"
@@ -166,8 +167,35 @@ func TestHandleIcon(t *testing.T) {
 					t.Fatalf("size = %v, want 200x200", got)
 				}
 				stop := strings.TrimPrefix(tc.query, "stop=")
-				if got, want := img.At(0, 0), stopColor(stop); got != want {
-					t.Fatalf("corner color = %v, want %v", got, want)
+				bg := stopColor(stop)
+				if got := img.At(0, 0); got != bg {
+					t.Fatalf("corner color = %v, want %v", got, bg)
+				}
+				var hasWhite, hasOutline bool
+				minX, minY, maxX, maxY := 200, 200, 0, 0
+				outline := color.RGBA{R: 31, G: 31, B: 31, A: 255}
+				white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
+				for y := range 200 {
+					for x := range 200 {
+						c := img.At(x, y)
+						if c != bg {
+							minX, minY = min(minX, x), min(minY, y)
+							maxX, maxY = max(maxX, x), max(maxY, y)
+						}
+						if c == white {
+							hasWhite = true
+						}
+						if c == outline {
+							hasOutline = true
+						}
+					}
+				}
+				if !hasWhite || !hasOutline {
+					t.Fatalf("icon missing text or outline: white=%v outline=%v", hasWhite, hasOutline)
+				}
+				cx, cy := (minX+maxX)/2, (minY+maxY)/2
+				if cx < 95 || cx > 105 || cy < 95 || cy > 105 {
+					t.Fatalf("text center = (%d,%d), want near (100,100)", cx, cy)
 				}
 			}
 		})
