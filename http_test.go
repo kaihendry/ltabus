@@ -205,3 +205,63 @@ func TestHandleIcon(t *testing.T) {
 		t.Fatalf("styleBusStop(99999) = %q, want %q", got, want)
 	}
 }
+
+func TestBusArrivals(t *testing.T) {
+	var gotCode, gotKey string
+	var status int
+	var body string
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCode = r.URL.Query().Get("BusStopCode")
+		gotKey = r.Header.Get("AccountKey")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer upstream.Close()
+
+	server, err := NewServer("static/all.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.datamallURL = upstream.URL
+	server.accountKey = "secret-key"
+	server.client = upstream.Client()
+
+	status = http.StatusOK
+	body = `{"BusStopCode":"01019","Services":[{"ServiceNo":"12","NextBus":{"EstimatedArrival":"2026-08-24T21:05:00+08:00","Load":"SEA"}}]}`
+	got, err := server.busArrivals(context.Background(), "01019&foo=bar")
+	if err != nil {
+		t.Fatalf("busArrivals: %v", err)
+	}
+	if gotCode != "01019&foo=bar" {
+		t.Fatalf("BusStopCode = %q, want escaped query value", gotCode)
+	}
+	if gotKey != "secret-key" {
+		t.Fatalf("AccountKey = %q, want secret-key", gotKey)
+	}
+	if len(got.Services) != 1 || got.Services[0].ServiceNo != "12" {
+		t.Fatalf("services = %+v", got.Services)
+	}
+
+	// Upstream decode failures should return 424 and log WARN, not ERROR.
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+
+	body = "{not json"
+	w := httptest.NewRecorder()
+	server.mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/?id=01019", nil))
+	if w.Code != http.StatusFailedDependency {
+		t.Fatalf("status = %d, want 424", w.Code)
+	}
+	if strings.Contains(logs.String(), `"level":"ERROR"`) {
+		t.Fatalf("upstream decode failure logged at ERROR: %s", logs.String())
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := server.busArrivals(ctx, "01019"); err == nil {
+		t.Fatal("expected error for canceled context")
+	}
+}

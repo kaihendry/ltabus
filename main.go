@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"embed"
@@ -12,6 +13,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -80,10 +82,16 @@ func testArrivals(now time.Time) (arrivals SGBusArrivals) {
 	return
 }
 
+const datamallURL = "https://datamall2.mytransport.sg/ltaodataservice/v3/BusArrival"
+
 type Server struct {
-	mux      *http.ServeMux
-	busStops BusStops
-	index    *template.Template
+	mux         *http.ServeMux
+	busStops    BusStops
+	index       *template.Template
+	client      *http.Client
+	datamallURL string
+	accountKey  string
+	version     string
 	// now is the clock, swapped out in tests
 	now func() time.Time
 }
@@ -151,11 +159,11 @@ func main() {
 	handler := server.middlewareChain(server.mux)
 
 	if _, ok := os.LookupEnv("AWS_LAMBDA_FUNCTION_NAME"); ok {
-		slog.Info("starting server", "version", os.Getenv("VERSION"))
+		slog.Info("starting server", "version", server.version)
 		lambda.Start(lambdaHandler(handler))
 		return
 	} else {
-		slog.Info("starting local server", "version", os.Getenv("VERSION"), "port", os.Getenv("PORT"))
+		slog.Info("starting local server", "version", server.version, "port", os.Getenv("PORT"))
 		err = http.ListenAndServe(net.JoinHostPort(os.Getenv("LTABUS_LISTEN_HOST"), os.Getenv("PORT")), handler)
 	}
 
@@ -172,12 +180,16 @@ func NewServer(busStopsPath string) (*Server, error) {
 	}
 
 	srv := Server{
-		mux:      http.NewServeMux(),
-		busStops: bs,
-		now:      time.Now,
+		mux:         http.NewServeMux(),
+		busStops:    bs,
+		client:      &http.Client{Timeout: 2 * time.Second},
+		datamallURL: datamallURL,
+		accountKey:  os.Getenv("ACCOUNTKEY"),
+		version:     os.Getenv("VERSION"),
+		now:         time.Now,
 	}
 	funcs := template.FuncMap{
-		"version":    func() string { return os.Getenv("VERSION") },
+		"version":    func() string { return srv.version },
 		"totalStops": func() int { return len(srv.busStops) },
 		"nameBusStop": func(id string) string {
 			if id == testStopCode {
@@ -246,16 +258,15 @@ func (s *Server) handleClosest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html")
-
+	now := s.now()
 	id := r.URL.Query().Get("id")
 	var arriving SGBusArrivals
 
 	if id == testStopCode {
-		arriving = testArrivals(s.now())
+		arriving = testArrivals(now)
 	} else if id != "" {
 		var err error
-		arriving, err = busArrivals(id)
+		arriving, err = s.busArrivals(r.Context(), id)
 		if err != nil {
 			slog.Warn("failed to retrieve bus timings", "error", err)
 			http.Error(w, fmt.Sprintf("datamall API is returning, %s", err.Error()), http.StatusFailedDependency)
@@ -263,17 +274,20 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	w.Header().Set("X-Version", os.Getenv("VERSION"))
-
 	data := struct {
 		SGBusArrivals
 		Now time.Time
-	}{arriving, s.now()}
-	if err := s.index.ExecuteTemplate(w, "index.html", data); err != nil {
+	}{arriving, now}
+	var buf bytes.Buffer
+	if err := s.index.ExecuteTemplate(&buf, "index.html", data); err != nil {
 		slog.Error("template failed to render", "error", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	w.Header().Set("Content-Type", "text/html")
+	w.Header().Set("X-Version", s.version)
+	_, _ = w.Write(buf.Bytes())
 }
 
 // Match app.js: truncate toward zero, using seconds through +/-60 seconds.
@@ -289,29 +303,24 @@ func formatCountdown(arrival string, now time.Time) string {
 	return fmt.Sprintf("%ds", int(seconds))
 }
 
-func busArrivals(stopID string) (arrivals SGBusArrivals, err error) {
+func (s *Server) busArrivals(ctx context.Context, stopID string) (SGBusArrivals, error) {
 	if stopID == "" {
-		return arrivals, fmt.Errorf("invalid stop ID")
+		return SGBusArrivals{}, fmt.Errorf("invalid stop ID")
 	}
 
-	url := fmt.Sprintf("https://datamall2.mytransport.sg/ltaodataservice/v3/BusArrival?BusStopCode=%s", stopID)
+	endpoint := s.datamallURL + "?BusStopCode=" + url.QueryEscape(stopID)
 
-	client := &http.Client{
-		Timeout: 2 * time.Second,
-	}
-
-	req, err := http.NewRequest("GET", url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return
+		return SGBusArrivals{}, err
 	}
 
-	req.Header.Add("AccountKey", os.Getenv("ACCOUNTKEY"))
+	req.Header.Set("AccountKey", s.accountKey)
 
-	res, err := client.Do(req)
+	res, err := s.client.Do(req)
 	if err != nil {
-		return
+		return SGBusArrivals{}, err
 	}
-
 	defer func() {
 		if err := res.Body.Close(); err != nil {
 			slog.Error("failed to close response body", "error", err)
@@ -319,23 +328,22 @@ func busArrivals(stopID string) (arrivals SGBusArrivals, err error) {
 	}()
 
 	if res.StatusCode != http.StatusOK {
-		return arrivals, fmt.Errorf("bad response: %d", res.StatusCode)
+		return SGBusArrivals{}, fmt.Errorf("bad response: %d", res.StatusCode)
 	}
 
 	return parseArrivals(res.Body)
 }
 
 // parseArrivals decodes a datamall response, soonest bus first
-func parseArrivals(r io.Reader) (arrivals SGBusArrivals, err error) {
-	err = json.NewDecoder(r).Decode(&arrivals)
-	if err != nil {
-		slog.Error("failed to decode response", "error", err)
-		return
+func parseArrivals(r io.Reader) (SGBusArrivals, error) {
+	var arrivals SGBusArrivals
+	if err := json.NewDecoder(r).Decode(&arrivals); err != nil {
+		return SGBusArrivals{}, fmt.Errorf("decode response: %w", err)
 	}
 
 	sortByArrival(arrivals.Services)
 
-	return
+	return arrivals, nil
 }
 
 // sortByArrival puts the buses arriving soonest first
@@ -361,17 +369,16 @@ type BusStop struct {
 
 type BusStops []BusStop
 
-func loadBusJSON(jsonfile string) (bs BusStops, err error) {
+func loadBusJSON(jsonfile string) (BusStops, error) {
 	content, err := static.ReadFile(jsonfile)
 	if err != nil {
-		return
+		return nil, err
 	}
-	err = json.Unmarshal(content, &bs)
-	if err != nil {
-		return
+	var bs BusStops
+	if err := json.Unmarshal(content, &bs); err != nil {
+		return nil, err
 	}
-
-	return
+	return bs, nil
 }
 
 func (bs BusStops) closest(location Point) BusStop {
