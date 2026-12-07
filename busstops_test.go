@@ -1,15 +1,6 @@
 package main
 
-import (
-	"reflect"
-	"testing"
-)
-
-// We need to ensure compiler actually returns the value
-// A clever compiler might optimise it out, rendering our
-// benchmarking results incorrect
-
-var stop BusStop
+import "testing"
 
 func TestNewServerRejectsBadStops(t *testing.T) {
 	for _, path := range []string{"static/missing.json", "static/index.html"} {
@@ -23,14 +14,17 @@ func TestNewServerRejectsBadStops(t *testing.T) {
 }
 
 func Benchmark_closest(b *testing.B) {
-	bs, _ := loadBusJSON("static/all.json")
-	b.ResetTimer()
-	for n := 0; n < b.N; n++ {
-		stop = bs.closest(Point{}) // ensure the compiler returns a value
+	bs, err := loadBusJSON("static/all.json")
+	if err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		bs.closest(Point{})
 	}
 }
 
 func TestBusStops_closest(t *testing.T) {
+	t.Parallel()
 	// Keep coordinates fixed: the live dataset is updated weekly.
 	bs := BusStops{
 		{BusStopCode: "farther", Latitude: 2, Longitude: 104},
@@ -43,25 +37,17 @@ func TestBusStops_closest(t *testing.T) {
 		},
 		{BusStopCode: "farthest", Latitude: 3, Longitude: 105},
 	}
-	type args struct {
-		location Point
-	}
 	tests := []struct {
 		name     string
-		BusStops BusStops
-		args     args
-		wantB    BusStop
+		busStops BusStops
+		location Point
+		want     BusStop
 	}{
 		{
 			name:     "Middle Earth",
-			BusStops: bs,
-			args: args{
-				location: Point{
-					lat: 0.0,
-					lng: 0.0,
-				},
-			},
-			wantB: BusStop{
+			busStops: bs,
+			location: Point{lat: 0.0, lng: 0.0},
+			want: BusStop{
 				BusStopCode: "25059",
 				RoadName:    "Tuas Sth Way",
 				Description: "Aft Tuas Sth Blvd",
@@ -69,17 +55,20 @@ func TestBusStops_closest(t *testing.T) {
 				Longitude:   103.61725,
 			},
 		},
+		{
+			name:     "empty",
+			busStops: BusStops{},
+			location: Point{lat: 1.3, lng: 103.8},
+			want:     BusStop{},
+		},
 	}
 	for _, tt := range tests {
-		t.Parallel()
 		t.Run(tt.name, func(t *testing.T) {
-			if gotB := tt.BusStops.closest(tt.args.location); !reflect.DeepEqual(gotB, tt.wantB) {
-				t.Errorf("BusStops.closest() = %+v, want %+v", gotB, tt.wantB)
+			t.Parallel()
+			if got := tt.busStops.closest(tt.location); got != tt.want {
+				t.Errorf("BusStops.closest() = %+v, want %+v", got, tt.want)
 			}
 		})
-	}
-	if got := (BusStops{}).closest(Point{lat: 1.3, lng: 103.8}); got != (BusStop{}) {
-		t.Errorf("empty BusStops.closest() = %+v, want zero BusStop", got)
 	}
 }
 

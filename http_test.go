@@ -265,3 +265,47 @@ func TestBusArrivals(t *testing.T) {
 		t.Fatal("expected error for canceled context")
 	}
 }
+
+func TestMethodRouting(t *testing.T) {
+	server, err := NewServer("static/all.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := server.middlewareChain(server.mux)
+
+	for _, tc := range []struct {
+		method string
+		path   string
+		status int
+	}{
+		{http.MethodHead, "/", http.StatusOK},
+		{http.MethodPost, "/", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/closest?lat=1.3&lng=103.85", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/icon?stop=99999", http.StatusMethodNotAllowed},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+			if w.Code != tc.status {
+				t.Fatalf("status = %d, want %d", w.Code, tc.status)
+			}
+		})
+	}
+}
+
+func TestSortByArrival(t *testing.T) {
+	services := []Service{
+		{ServiceNo: "missing"},
+		{ServiceNo: "later", NextBus: NextBus{EstimatedArrival: "2026-08-24T21:10:00+08:00"}},
+		{ServiceNo: "sooner", NextBus: NextBus{EstimatedArrival: "2026-08-24T21:02:00+08:00"}},
+		{ServiceNo: "missing2"},
+	}
+	sortByArrival(services)
+
+	want := []string{"sooner", "later", "missing", "missing2"}
+	for i, w := range want {
+		if services[i].ServiceNo != w {
+			t.Fatalf("services[%d] = %q, want %q (all: %+v)", i, services[i].ServiceNo, w, services)
+		}
+	}
+}

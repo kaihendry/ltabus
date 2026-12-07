@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"embed"
@@ -15,7 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -121,31 +122,22 @@ func (rw *responseWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
-func (rw *responseWriter) Status() int {
-	return rw.status
-}
-
-func (rw *responseWriter) BytesWritten() int {
-	return rw.bytes
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
 }
 
 func getLogger(logLevel string) *slog.Logger {
-	levelVar := slog.LevelVar{}
-
+	var level slog.Level
 	if logLevel != "" {
-		if err := levelVar.UnmarshalText([]byte(logLevel)); err != nil {
+		if err := level.UnmarshalText([]byte(logLevel)); err != nil {
 			panic(fmt.Sprintf("Invalid log level %s: %v", logLevel, err))
 		}
 	}
+	opts := &slog.HandlerOptions{Level: level}
 	if _, ok := os.LookupEnv("AWS_LAMBDA_FUNCTION_NAME"); ok {
-		return slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
-			Level: levelVar.Level(),
-		}))
+		return slog.New(slog.NewJSONHandler(os.Stderr, opts))
 	}
-
-	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
-		Level: levelVar.Level(),
-	}))
+	return slog.New(slog.NewTextHandler(os.Stderr, opts))
 }
 
 func main() {
@@ -163,12 +155,12 @@ func main() {
 		slog.Info("starting server", "version", server.version)
 		lambda.Start(lambdaHandler(handler))
 		return
-	} else {
-		slog.Info("starting local server", "version", server.version, "port", os.Getenv("PORT"))
-		err = http.ListenAndServe(net.JoinHostPort(os.Getenv("LTABUS_LISTEN_HOST"), os.Getenv("PORT")), handler)
 	}
 
-	slog.Error("error listening", "error", err)
+	slog.Info("starting local server", "version", server.version, "port", os.Getenv("PORT"))
+	if err = http.ListenAndServe(net.JoinHostPort(os.Getenv("LTABUS_LISTEN_HOST"), os.Getenv("PORT")), handler); err != nil {
+		slog.Error("error listening", "error", err)
+	}
 }
 
 func NewServer(busStopsPath string) (*Server, error) {
@@ -216,12 +208,12 @@ func NewServer(busStopsPath string) (*Server, error) {
 }
 
 func (s *Server) routes() {
-	s.mux.Handle("/{$}", setVisitorCookie(http.HandlerFunc(s.handleIndex)))
-	s.mux.HandleFunc("/closest", s.handleClosest)
-	s.mux.HandleFunc("/icon", handleIcon)
+	s.mux.Handle("GET /{$}", setVisitorCookie(http.HandlerFunc(s.handleIndex)))
+	s.mux.HandleFunc("GET /closest", s.handleClosest)
+	s.mux.HandleFunc("GET /icon", handleIcon)
 
 	fileServer := http.FileServer(http.FS(static))
-	s.mux.Handle("/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s.mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		fileServer.ServeHTTP(w, r)
 	}))
@@ -349,10 +341,20 @@ func parseArrivals(r io.Reader) (SGBusArrivals, error) {
 	return arrivals, nil
 }
 
-// sortByArrival puts the buses arriving soonest first
+// sortByArrival puts the buses arriving soonest first, with missing arrivals last.
 func sortByArrival(services []Service) {
-	sort.Slice(services, func(i, j int) bool {
-		return services[i].NextBus.EstimatedArrival < services[j].NextBus.EstimatedArrival
+	slices.SortFunc(services, func(a, b Service) int {
+		ea, eb := a.NextBus.EstimatedArrival, b.NextBus.EstimatedArrival
+		if ea == eb {
+			return 0
+		}
+		if ea == "" {
+			return 1
+		}
+		if eb == "" {
+			return -1
+		}
+		return cmp.Compare(ea, eb)
 	})
 }
 
@@ -437,30 +439,32 @@ func logRequest(next http.Handler) http.Handler {
 		}
 
 		defer func() {
-			// Log response headers
-			for name, values := range rw.Header() {
-				for _, value := range values {
-					slog.Debug("response header", "name", name, "value", value)
+			logger := slog.Default()
+			if logger.Enabled(r.Context(), slog.LevelDebug) {
+				for name, values := range rw.Header() {
+					for _, value := range values {
+						logger.DebugContext(r.Context(), "response header", "name", name, "value", value)
+					}
 				}
 			}
 
-			attrs := []any{
-				"req_method", r.Method,
-				"req_ip", r.RemoteAddr,
-				"req_path", r.RequestURI,
-				"res_status", rw.Status(),
-				"res_size", rw.BytesWritten(),
-				"res_content_type", rw.Header().Get("Content-Type"),
-				"duration", time.Since(start).Milliseconds(),
+			attrs := []slog.Attr{
+				slog.String("req_method", r.Method),
+				slog.String("req_ip", r.RemoteAddr),
+				slog.String("req_path", r.RequestURI),
+				slog.Int("res_status", rw.status),
+				slog.Int("res_size", rw.bytes),
+				slog.String("res_content_type", rw.Header().Get("Content-Type")),
+				slog.Int64("duration", time.Since(start).Milliseconds()),
 			}
 			// A visitor counts once the browser sends the cookie back, which a
 			// new browser does at once for the page's stylesheet, script, icon
 			// and manifest. Clients that never do (bots, cookie-blocking
 			// kiosks) have no unique field, so visitors.sh leaves them out.
 			if visitor, err := r.Cookie("visitor"); err == nil && visitor.Value != "" {
-				attrs = append(attrs, "unique", visitor.Value)
+				attrs = append(attrs, slog.String("unique", visitor.Value))
 			}
-			slog.Info("response", attrs...)
+			logger.LogAttrs(r.Context(), slog.LevelInfo, "response", attrs...)
 		}()
 		next.ServeHTTP(rw, r)
 	})
