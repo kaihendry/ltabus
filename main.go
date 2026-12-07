@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/md5"
 	"crypto/rand"
 	"embed"
 	"encoding/json"
@@ -400,9 +399,9 @@ func (bs BusStops) nameBusStop(busStopID string) (description string) {
 	return ""
 }
 
-func styleBusStop(busStopID string) (style template.CSS) {
-	data := []byte(busStopID)
-	return template.CSS(fmt.Sprintf("background-color: #%.3x; padding: 0.2em", md5.Sum(data)))
+func styleBusStop(busStopID string) template.CSS {
+	c := stopColor(busStopID)
+	return template.CSS(fmt.Sprintf("background-color: #%02x%02x%02x; padding: 0.2em", c.R, c.G, c.B))
 }
 
 func loadClass(load string) string {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image/png"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -134,5 +135,45 @@ func TestHandleClosest(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestHandleIcon(t *testing.T) {
+	for _, tc := range []struct {
+		query  string
+		status int
+	}{
+		{"stop=99999", http.StatusOK},
+		{"stop=01019", http.StatusOK},
+		{"", http.StatusBadRequest},
+		{"stop=1234", http.StatusBadRequest},
+		{"stop=123456", http.StatusBadRequest},
+		{"stop=abc12345", http.StatusBadRequest},
+		{"stop=12345abc", http.StatusBadRequest},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handleIcon(w, httptest.NewRequest(http.MethodGet, "/icon?"+tc.query, nil))
+			if w.Code != tc.status {
+				t.Fatalf("status = %d, want %d", w.Code, tc.status)
+			}
+			if tc.status == http.StatusOK {
+				img, err := png.Decode(bytes.NewReader(w.Body.Bytes()))
+				if err != nil {
+					t.Fatalf("decode png: %v", err)
+				}
+				if got := img.Bounds().Size(); got.X != 200 || got.Y != 200 {
+					t.Fatalf("size = %v, want 200x200", got)
+				}
+				stop := strings.TrimPrefix(tc.query, "stop=")
+				if got, want := img.At(0, 0), stopColor(stop); got != want {
+					t.Fatalf("corner color = %v, want %v", got, want)
+				}
+			}
+		})
+	}
+
+	if got, want := string(styleBusStop("99999")), "background-color: #d3eb9a; padding: 0.2em"; got != want {
+		t.Fatalf("styleBusStop(99999) = %q, want %q", got, want)
 	}
 }
