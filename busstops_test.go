@@ -83,31 +83,26 @@ func TestBusStops_closest(t *testing.T) {
 	}
 }
 
-func TestBusStops_nameBusStopID(t *testing.T) {
-	bs, _ := loadBusJSON("static/all.json")
-	type args struct {
-		busid string
+func TestServer_nameBusStop(t *testing.T) {
+	t.Parallel()
+	server, err := NewServer("static/all.json")
+	if err != nil {
+		t.Fatal(err)
 	}
 	tests := []struct {
 		name            string
-		BusStops        BusStops
-		args            args
+		busid           string
 		wantDescription string
 	}{
-		{
-			name:     "Bras Basah",
-			BusStops: bs,
-			args: args{
-				busid: "01019",
-			},
-			wantDescription: "Bras Basah Cplx",
-		},
+		{name: "Bras Basah", busid: "01019", wantDescription: "Bras Basah Cplx"},
+		{name: "test stop", busid: testStopCode, wantDescription: testStopName},
+		{name: "unknown", busid: "00000", wantDescription: ""},
 	}
 	for _, tt := range tests {
-		t.Parallel()
 		t.Run(tt.name, func(t *testing.T) {
-			if gotDescription := tt.BusStops.nameBusStop(tt.args.busid); gotDescription != tt.wantDescription {
-				t.Errorf("BusStops.nameBusStopID() = %v, want %v", gotDescription, tt.wantDescription)
+			t.Parallel()
+			if got := server.nameBusStop(tt.busid); got != tt.wantDescription {
+				t.Errorf("Server.nameBusStop(%q) = %q, want %q", tt.busid, got, tt.wantDescription)
 			}
 		})
 	}

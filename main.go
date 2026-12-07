@@ -87,6 +87,7 @@ const datamallURL = "https://datamall2.mytransport.sg/ltaodataservice/v3/BusArri
 type Server struct {
 	mux         *http.ServeMux
 	busStops    BusStops
+	stopNames   map[string]string
 	index       *template.Template
 	client      *http.Client
 	datamallURL string
@@ -179,9 +180,16 @@ func NewServer(busStopsPath string) (*Server, error) {
 		return nil, fmt.Errorf("bus stop data is empty")
 	}
 
+	stopNames := make(map[string]string, len(bs)+1)
+	for _, stop := range bs {
+		stopNames[stop.BusStopCode] = stop.Description
+	}
+	stopNames[testStopCode] = testStopName
+
 	srv := Server{
 		mux:         http.NewServeMux(),
 		busStops:    bs,
+		stopNames:   stopNames,
 		client:      &http.Client{Timeout: 2 * time.Second},
 		datamallURL: datamallURL,
 		accountKey:  os.Getenv("ACCOUNTKEY"),
@@ -189,14 +197,9 @@ func NewServer(busStopsPath string) (*Server, error) {
 		now:         time.Now,
 	}
 	funcs := template.FuncMap{
-		"version":    func() string { return srv.version },
-		"totalStops": func() int { return len(srv.busStops) },
-		"nameBusStop": func(id string) string {
-			if id == testStopCode {
-				return testStopName
-			}
-			return srv.busStops.nameBusStop(id)
-		},
+		"version":      func() string { return srv.version },
+		"totalStops":   func() int { return len(srv.busStops) },
+		"nameBusStop":  srv.nameBusStop,
 		"isTestStop":   func(id string) bool { return id == testStopCode },
 		"styleBusStop": styleBusStop,
 		"loadClass":    loadClass,
@@ -397,13 +400,8 @@ func (bs BusStops) closest(location Point) BusStop {
 	return bs[best]
 }
 
-func (bs BusStops) nameBusStop(busStopID string) (description string) {
-	for _, p := range bs {
-		if busStopID == p.BusStopCode {
-			return p.Description
-		}
-	}
-	return ""
+func (s *Server) nameBusStop(id string) string {
+	return s.stopNames[id]
 }
 
 func styleBusStop(busStopID string) template.CSS {
