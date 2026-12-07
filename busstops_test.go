@@ -78,6 +78,9 @@ func TestBusStops_closest(t *testing.T) {
 			}
 		})
 	}
+	if got := (BusStops{}).closest(Point{lat: 1.3, lng: 103.8}); got != (BusStop{}) {
+		t.Errorf("empty BusStops.closest() = %+v, want zero BusStop", got)
+	}
 }
 
 func TestBusStops_nameBusStopID(t *testing.T) {

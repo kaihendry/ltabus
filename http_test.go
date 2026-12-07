@@ -100,3 +100,39 @@ func TestLambdaCookies(t *testing.T) {
 		}
 	}
 }
+
+func TestHandleClosest(t *testing.T) {
+	server, err := NewServer("static/all.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := server.middlewareChain(server.mux)
+
+	for _, tc := range []struct {
+		query  string
+		status int
+	}{
+		{"lat=1.3&lng=103.85", http.StatusFound},
+		{"lat=NaN&lng=103.85", http.StatusBadRequest},
+		{"lat=1.3&lng=NaN", http.StatusBadRequest},
+		{"lat=Inf&lng=103.85", http.StatusBadRequest},
+		{"lat=-Inf&lng=103.85", http.StatusBadRequest},
+		{"lat=91&lng=103.85", http.StatusBadRequest},
+		{"lat=1.3&lng=181", http.StatusBadRequest},
+		{"lat=abc&lng=103.85", http.StatusBadRequest},
+		{"", http.StatusBadRequest},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/closest?"+tc.query, nil))
+			if w.Code != tc.status {
+				t.Fatalf("status = %d, want %d", w.Code, tc.status)
+			}
+			if tc.status == http.StatusFound {
+				if loc := w.Header().Get("Location"); !strings.HasPrefix(loc, "/?id=") {
+					t.Fatalf("Location = %q, want /?id=...", loc)
+				}
+			}
+		})
+	}
+}

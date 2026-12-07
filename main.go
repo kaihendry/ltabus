@@ -230,15 +230,15 @@ func recoverPanic(next http.Handler) http.Handler {
 }
 
 func (s *Server) handleClosest(w http.ResponseWriter, r *http.Request) {
-	lat, err := strconv.ParseFloat(r.URL.Query().Get("lat"), 32)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	lat, err := strconv.ParseFloat(r.URL.Query().Get("lat"), 64)
+	if err != nil || math.IsNaN(lat) || math.IsInf(lat, 0) || lat < -90 || lat > 90 {
+		http.Error(w, "invalid latitude", http.StatusBadRequest)
 		return
 	}
 
-	lng, err := strconv.ParseFloat(r.URL.Query().Get("lng"), 32)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	lng, err := strconv.ParseFloat(r.URL.Query().Get("lng"), 64)
+	if err != nil || math.IsNaN(lng) || math.IsInf(lng, 0) || lng < -180 || lng > 180 {
+		http.Error(w, "invalid longitude", http.StatusBadRequest)
 		return
 	}
 
@@ -376,18 +376,19 @@ func loadBusJSON(jsonfile string) (bs BusStops, err error) {
 }
 
 func (bs BusStops) closest(location Point) BusStop {
-	c := -1
-	closestSoFar := math.Inf(1)
-	for i := range bs {
+	if len(bs) == 0 {
+		return BusStop{}
+	}
+	best := 0
+	closestSoFar := location.distance(Point{bs[0].Latitude, bs[0].Longitude})
+	for i := 1; i < len(bs); i++ {
 		distance := location.distance(Point{bs[i].Latitude, bs[i].Longitude})
 		if distance < closestSoFar {
-			// Set the return
-			c = i
-			// Record closest distance
+			best = i
 			closestSoFar = distance
 		}
 	}
-	return bs[c]
+	return bs[best]
 }
 
 func (bs BusStops) nameBusStop(busStopID string) (description string) {
