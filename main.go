@@ -408,7 +408,7 @@ func (s *Server) nameBusStop(id string) string {
 
 func styleBusStop(busStopID string) template.CSS {
 	c := stopColor(busStopID)
-	return template.CSS(fmt.Sprintf("background-color: #%02x%02x%02x; padding: 0.2em", c.R, c.G, c.B))
+	return template.CSS(fmt.Sprintf("--stop-bg: #%02x%02x%02x; background-color: #%02x%02x%02x", c.R, c.G, c.B, c.R, c.G, c.B))
 }
 
 func loadClass(load string) string {

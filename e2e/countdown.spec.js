@@ -22,7 +22,7 @@ test("the initial countdown stays in place when JavaScript starts, then ticks", 
   let initialBounds;
   try {
     await expect(page.locator("time")).toHaveText(["1m", "5m", "17m", "32m"]);
-    await expect(buses).toHaveCSS("display", "table");
+    await expect(buses).toHaveCSS("display", "grid");
     initialBounds = await buses.boundingBox();
   } finally {
     releaseScript();
@@ -95,4 +95,80 @@ test("page weight", async ({ page }) => {
 
   // a ratchet, not a benchmark: lower it as the refactor lands
   expect(total).toBeLessThan(12000);
+});
+
+test("portrait mobile layout keeps bus rows single-line and header clear", async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(STOP);
+
+  // Inject the exact failure modes from iPhone portrait screenshots:
+  // a long multi-line stop name, wide service codes (63M, 155, 972M), and -50s.
+  await page.evaluate(() => {
+    const title = document.getElementById("namedBusStop");
+    title.textContent = "Aft Lor 106 Changi";
+    title.style.setProperty("--stop-bg", "#8f84e1");
+    title.style.backgroundColor = "#8f84e1";
+
+    const list = document.querySelector(".buses");
+    const rows = [
+      ["150", ["-50s"]],
+      ["51", ["7s", "6m", "19m"]],
+      ["63M", ["5m", "28m", "36m"]],
+      ["155", ["5m", "21m", "38m"]],
+      ["972M", ["8m", "24m", "32m"]],
+    ];
+    list.replaceChildren(...rows.map(([svc, times]) => {
+      const li = document.createElement("li");
+      const strong = document.createElement("strong");
+      const a = document.createElement("a");
+      a.href = `https://busrouter.sg/#/services/${svc}`;
+      a.textContent = svc;
+      strong.append(a);
+      li.append(strong);
+      for (const t of times) {
+        const el = document.createElement("time");
+        el.textContent = t;
+        li.append(el);
+      }
+      return li;
+    }));
+  });
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const metrics = await page.evaluate(() => {
+      const overflow = document.documentElement.scrollWidth > window.innerWidth;
+      const h1Link = document.querySelector("h1 a").getBoundingClientRect();
+      const badge = document.getElementById("namedBusStop").getBoundingClientRect();
+      const rows = [...document.querySelectorAll(".buses li")].map((li) => {
+        const svc = li.querySelector("strong").getBoundingClientRect();
+        const times = [...li.querySelectorAll("time")].map((t) => t.getBoundingClientRect());
+        return {
+          svc: li.querySelector("strong").textContent,
+          sameLine: times.every((t) => Math.abs((t.top + t.height / 2) - (svc.top + svc.height / 2)) < 12),
+          clearOfTimes: times.every((t) => t.left >= svc.right - 1),
+          withinViewport: times.every((t) => t.right <= window.innerWidth),
+        };
+      });
+      return {
+        overflow,
+        badgeRightOfIcon: badge.left >= h1Link.right,
+        badgeFits: badge.right <= window.innerWidth,
+        rows,
+      };
+    });
+
+    expect(metrics.overflow, `horizontal overflow at ${width}px`).toBe(false);
+    expect(metrics.badgeRightOfIcon, `badge overlaps icon at ${width}px`).toBe(true);
+    expect(metrics.badgeFits, `badge overflows at ${width}px`).toBe(true);
+    for (const row of metrics.rows) {
+      expect(row.sameLine, `${row.svc} wrapped at ${width}px`).toBe(true);
+      expect(row.clearOfTimes, `${row.svc} collided with time at ${width}px`).toBe(true);
+      expect(row.withinViewport, `${row.svc} overflowed at ${width}px`).toBe(true);
+    }
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: testInfo.outputPath("portrait-dark.png"), fullPage: true });
 });

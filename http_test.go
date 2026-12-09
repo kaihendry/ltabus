@@ -201,7 +201,7 @@ func TestHandleIcon(t *testing.T) {
 		})
 	}
 
-	if got, want := string(styleBusStop("99999")), "background-color: #d3eb9a; padding: 0.2em"; got != want {
+	if got, want := string(styleBusStop("99999")), "--stop-bg: #d3eb9a; background-color: #d3eb9a"; got != want {
 		t.Fatalf("styleBusStop(99999) = %q, want %q", got, want)
 	}
 }
