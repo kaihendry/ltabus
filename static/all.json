@@ -1130,8 +1130,8 @@
     "BusStopCode": "06131",
     "RoadName": "Zion Rd",
     "Description": "Aft Blk 87",
-    "Latitude": 1.29152472200833,
-    "Longitude": 103.83222750001508
+    "Latitude": 1.291722,
+    "Longitude": 103.832065
   },
   {
     "BusStopCode": "06141",
@@ -2866,8 +2866,8 @@
     "BusStopCode": "11481",
     "RoadName": "Margaret Dr",
     "Description": "Queenstown Lib",
-    "Latitude": 1.29811518922625,
-    "Longitude": 103.8060054035445
+    "Latitude": 1.298159,
+    "Longitude": 103.805899
   },
   {
     "BusStopCode": "11489",
@@ -6576,8 +6576,8 @@
     "BusStopCode": "27231",
     "RoadName": "Nanyang Dr",
     "Description": "Wee Kim Wee Sch of C&I",
-    "Latitude": 1.34207972361937,
-    "Longitude": 103.67922271593845
+    "Latitude": 1.3422795,
+    "Longitude": 103.679184
   },
   {
     "BusStopCode": "27241",
@@ -18448,15 +18448,15 @@
     "BusStopCode": "58181",
     "RoadName": "Admiralty Rd West",
     "Description": "Police Drv Circuit",
-    "Latitude": 1.45964275024639,
-    "Longitude": 103.82625715308492
+    "Latitude": 1.459646,
+    "Longitude": 103.826303
   },
   {
     "BusStopCode": "58189",
     "RoadName": "Admiralty Rd West",
     "Description": "Opp Police Drv Circuit",
-    "Latitude": 1.45915444426655,
-    "Longitude": 103.82601182603965
+    "Latitude": 1.459139,
+    "Longitude": 103.826011
   },
   {
     "BusStopCode": "58191",
@@ -20562,8 +20562,8 @@
     "BusStopCode": "62081",
     "RoadName": "Bartley Rd",
     "Description": "Opp Bartley Chr Ch",
-    "Latitude": 1.3437705,
-    "Longitude": 103.8778975
+    "Latitude": 1.343520351,
+    "Longitude": 103.8781303
   },
   {
     "BusStopCode": "62089",
@@ -22967,6 +22967,20 @@
     "Longitude": 103.886047
   },
   {
+    "BusStopCode": "65901",
+    "RoadName": "Sumang Lane",
+    "Description": "Blk 229A",
+    "Latitude": 1.40262,
+    "Longitude": 103.8919
+  },
+  {
+    "BusStopCode": "65909",
+    "RoadName": "Sumang Lane",
+    "Description": "Blk 231B",
+    "Latitude": 1.402581,
+    "Longitude": 103.8915
+  },
+  {
     "BusStopCode": "66009",
     "RoadName": "S'goon Ave 2",
     "Description": "Serangoon Int",
@@ -24321,8 +24335,8 @@
     "BusStopCode": "67471",
     "RoadName": "Sengkang West Ave",
     "Description": "Layar Stn Exit B",
-    "Latitude": 1.39218567915754,
-    "Longitude": 103.88018144124133
+    "Latitude": 1.392223,
+    "Longitude": 103.88005
   },
   {
     "BusStopCode": "67479",
@@ -31486,20 +31500,6 @@
     "Longitude": 103.996862
   },
   {
-    "BusStopCode": "95069",
-    "RoadName": "Airline Rd",
-    "Description": "Opp Airline Hse",
-    "Latitude": 1.378218,
-    "Longitude": 103.996517
-  },
-  {
-    "BusStopCode": "95071",
-    "RoadName": "Nicoll Dr",
-    "Description": "Changi Beach CP 4",
-    "Latitude": 1.389939,
-    "Longitude": 103.995119
-  },
-  {
     "BusStopCode": "14039",
     "RoadName": "Lower Delta Rd",
     "Description": "Opp St. Theresa's Convent",
@@ -32791,8 +32791,8 @@
     "BusStopCode": "17171",
     "RoadName": "C'wealth Ave West",
     "Description": "Clementi Stn Exit A/Mall",
-    "Latitude": 1.315334,
-    "Longitude": 103.764861
+    "Latitude": 1.315024,
+    "Longitude": 103.765031
   },
   {
     "BusStopCode": "17179",
@@ -34998,6 +34998,20 @@
     "Description": "Aft Jln Samulun",
     "Latitude": 1.30880721630907,
     "Longitude": 103.6965558745042
+  },
+  {
+    "BusStopCode": "95069",
+    "RoadName": "Airline Rd",
+    "Description": "Opp Airline Hse",
+    "Latitude": 1.378218,
+    "Longitude": 103.996517
+  },
+  {
+    "BusStopCode": "95071",
+    "RoadName": "Nicoll Dr",
+    "Description": "Changi Beach CP 4",
+    "Latitude": 1.389939,
+    "Longitude": 103.995119
   },
   {
     "BusStopCode": "95079",
