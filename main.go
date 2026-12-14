@@ -298,6 +298,14 @@ func formatCountdown(arrival string, now time.Time) string {
 	return fmt.Sprintf("%ds", int(seconds))
 }
 
+type ltaTimingKey struct{}
+
+type ltaTiming struct {
+	attempted       bool
+	headers, lookup time.Duration
+	status          int
+}
+
 func (s *Server) busArrivals(ctx context.Context, stopID string) (SGBusArrivals, error) {
 	if stopID == "" {
 		return SGBusArrivals{}, fmt.Errorf("invalid stop ID")
@@ -312,7 +320,18 @@ func (s *Server) busArrivals(ctx context.Context, stopID string) (SGBusArrivals,
 
 	req.Header.Set("AccountKey", s.accountKey)
 
+	timing, _ := ctx.Value(ltaTimingKey{}).(*ltaTiming)
+	start := time.Now()
+	if timing != nil {
+		timing.attempted = true
+		// The decoder streams the body, so lookup includes decoding and sorting.
+		defer func() { timing.lookup = time.Since(start) }()
+	}
 	res, err := s.client.Do(req)
+	if timing != nil && res != nil {
+		timing.headers = time.Since(start)
+		timing.status = res.StatusCode
+	}
 	if err != nil {
 		return SGBusArrivals{}, err
 	}
@@ -433,6 +452,8 @@ func (p Point) distance(p2 Point) float64 {
 func logRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		var timing ltaTiming
+		r = r.WithContext(context.WithValue(r.Context(), ltaTimingKey{}, &timing))
 		rw := &responseWriter{
 			ResponseWriter: w,
 			status:         http.StatusOK,
@@ -456,6 +477,13 @@ func logRequest(next http.Handler) http.Handler {
 				slog.Int("res_size", rw.bytes),
 				slog.String("res_content_type", rw.Header().Get("Content-Type")),
 				slog.Int64("duration", time.Since(start).Milliseconds()),
+			}
+			if timing.attempted {
+				attrs = append(attrs, slog.Float64("lta_lookup_ms", timing.lookup.Seconds()*1000))
+				if timing.status != 0 {
+					attrs = append(attrs, slog.Int("lta_status", timing.status),
+						slog.Float64("lta_headers_ms", timing.headers.Seconds()*1000))
+				}
 			}
 			// A visitor counts once the browser sends the cookie back, which a
 			// new browser does at once for the page's stylesheet, script, icon

@@ -249,6 +249,23 @@ func TestBusArrivals(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 	defer slog.SetDefault(old)
 
+	handler := server.middlewareChain(server.mux)
+	for _, id := range []string{"01019", "99999", ""} {
+		logs.Reset()
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/?id="+id, nil))
+		var entry map[string]any
+		if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
+			t.Fatal(err)
+		}
+		if id == "01019" {
+			if entry["lta_status"] != float64(200) || entry["lta_lookup_ms"].(float64) < entry["lta_headers_ms"].(float64) {
+				t.Fatalf("invalid timings: %v", entry)
+			}
+		} else if entry["lta_lookup_ms"] != nil {
+			t.Fatalf("unexpected LTA timing: %v", entry)
+		}
+	}
+	logs.Reset()
 	body = "{not json"
 	w := httptest.NewRecorder()
 	server.mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/?id=01019", nil))
