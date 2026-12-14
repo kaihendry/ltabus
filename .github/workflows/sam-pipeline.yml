@@ -124,7 +124,7 @@ jobs:
         run: curl -is https://bus.dabase.com/?id=99999 | grep -i x-version | grep ${GITHUB_SHA::7}
 
       - name: Audit URLs using Lighthouse
-        uses: treosh/lighthouse-ci-action@v12
+        uses: treosh/lighthouse-ci-action@v13
         with:
           urls: |
             https://bus.dabase.com/?id=25269
